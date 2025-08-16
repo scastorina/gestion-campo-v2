@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfil operativo por UID (sirve para usuarios Firebase y anónimos)
+    match /users/{uid} {
+      // El usuario autenticado puede leer su propio perfil
+      allow read: if request.auth != null && request.auth.uid == uid;
+      // Solo admin puede listar/crear/editar perfiles
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Colección de usuarios "manuales" (solo admin)
+    match /usuarios/{doc=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // Categorías: lectura pública (ajusta si querés)
+    match /categorias/{doc=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Módulos por áreas (ajusta a tus nombres de colecciones reales)
+    match /ganaderia/{doc=**} {
+      allow read, write: if inArea("Ganadería");
+    }
+    match /frutales/{doc=**} {
+      allow read, write: if inArea("Frutales");
+    }
+    match /ordenes/{doc=**} {
+      allow read, write: if hasRole(["admin","capataz","taller","frutales","riego","ganaderia"]);
+    }
+
+    // ===== Helpers sin custom claims (usan users/{uid}) =====
+    function getUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() {
+      return request.auth != null && getUser().role == "admin";
+    }
+    function hasRole(roles) {
+      return request.auth != null && roles.hasAny([getUser().role]);
+    }
+    function inArea(area) {
+      return request.auth != null && getUser().areas != null && getUser().areas.hasAny([area]);
+    }
+  }
+}
